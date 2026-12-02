@@ -19,6 +19,7 @@
 /* Make the notebook take up the full width of the page when jp-mod-fullwidth is set */
 
 body[data-notebook='notebooks']
+  #main-panel
   .jp-NotebookPanel.jp-mod-fullwidth
   .jp-WindowedPanel-outer {
   padding-left: unset;
@@ -28,19 +29,63 @@ body[data-notebook='notebooks']
 
 /* Keep the notebook centered on the page */
 
-body[data-notebook='notebooks'] .jp-NotebookPanel-toolbar {
-  padding-left: calc(calc(100% - var(--jp-notebook-max-width)) * 0.5);
-  padding-right: calc(calc(100% - var(--jp-notebook-max-width)) * 0.5);
+body[data-notebook='notebooks'] #main-panel .jp-NotebookPanel-toolbar {
+  /*
+    Fit the toolbar node to the content column: its width rather than its
+    paddings, so the reactive toolbar measures the room it really has when
+    moving items to the overflow menu.
+  */
+  margin-left: var(--jp-private-content-gutter-left);
+  width: calc(
+    100% - var(--jp-private-content-gutter-left) -
+      var(--jp-private-content-gutter-right)
+  ) !important;
+  padding-left: 0;
+  padding-right: 0;
+
+  /*
+    The full-width ::before strip paints the toolbar chrome instead. The
+    border keeps its place, so the items keep their height.
+  */
+  background: transparent;
+  border-bottom-color: transparent;
+  box-shadow: none;
 }
 
-body[data-notebook='notebooks'] .jp-WindowedPanel-outer {
+body[data-notebook='notebooks'] #main-panel .jp-NotebookPanel-toolbar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: calc(-1 * var(--jp-border-width));
+  left: calc(-1 * var(--jp-private-content-margin-left));
+  right: calc(-1 * var(--jp-private-content-margin-right));
+  z-index: -1;
+  background: var(--jp-toolbar-background);
+  border-bottom: var(--jp-border-width) solid var(--jp-toolbar-border-color);
+  box-shadow: var(--jp-toolbar-box-shadow);
+}
+
+/*
+  The side panels start below the toolbar strip, the same way they start
+  below the menu bar on the other pages.
+*/
+#jp-main-compartment:has(.jp-NotebookPanel-toolbar) > #jp-left-stack,
+#jp-main-compartment:has(.jp-NotebookPanel-toolbar) > #jp-right-stack {
+  top: var(--jp-private-toolbar-height);
+}
+
+body[data-notebook='notebooks'] #main-panel .jp-WindowedPanel-outer {
   width: unset !important;
   padding-top: unset;
-  padding-left: calc(calc(100% - var(--jp-notebook-max-width)) * 0.5);
+  padding-left: var(--jp-private-content-gutter-left);
+
+  /*
+    Half the scrollbar width comes off the right padding to keep the
+    notebook visually centered.
+  */
   padding-right: calc(
-    calc(
-        100% - var(--jp-notebook-max-width) - var(--jp-notebook-padding-offset)
-      ) * 0.5
+    var(--jp-private-content-gutter-right) - var(--jp-notebook-padding-offset) /
+      2
   ) !important;
   background: var(--jp-layout-color2);
 }
