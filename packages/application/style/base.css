@@ -29,6 +29,148 @@ body.jp-ThemedContainer {
   background: var(--jp-layout-color2);
 }
 
+/*
+  Layout of the side panels and of the content beside them. The shell sets
+  the jp-mod-*-panel-open classes and the desired panel widths; the rest
+  derives from them.
+*/
+#main {
+  --jp-private-side-panel-min-width: 180px;
+
+  /*
+    Width kept for the content beside docked panels.
+  */
+  --jp-private-content-min-width: 520px;
+
+  /*
+    Gutter centering the content in the window. Sizes are viewport-relative
+    (100vw, not 100%) so the variables resolve to the same value whatever
+    the consumer's containing block.
+  */
+  --jp-private-content-gutter: max(
+    0px,
+    calc((100vw - var(--jp-notebook-max-width)) / 2)
+  );
+
+  /*
+    A docked panel leaves the content its minimum width beside the opposite
+    gutter.
+  */
+  --jp-private-side-panel-max-width: max(
+    var(--jp-private-side-panel-min-width),
+    calc(
+      100vw - var(--jp-private-content-min-width) -
+        var(--jp-private-content-gutter)
+    )
+  );
+
+  /*
+    Shadow lifting the panels above the content they overlay, if any.
+  */
+  --jp-private-side-panel-shadow: none;
+
+  /*
+    Desired panel widths; the shell overwrites these inline when resizing.
+  */
+  --jp-private-left-panel-width: 256px;
+  --jp-private-right-panel-width: 256px;
+
+  /*
+    Width each panel takes from the window: 0 unless the panel is open and
+    docked (see the jp-mod-*-panel-open rules below).
+  */
+  --jp-private-left-panel-docked-width: 0px;
+  --jp-private-right-panel-docked-width: 0px;
+
+  /*
+    Part of the gutter left free beside each docked panel.
+  */
+  --jp-private-content-gutter-left: max(
+    0px,
+    calc(
+      var(--jp-private-content-gutter) -
+        var(--jp-private-left-panel-docked-width)
+    )
+  );
+  --jp-private-content-gutter-right: max(
+    0px,
+    calc(
+      var(--jp-private-content-gutter) -
+        var(--jp-private-right-panel-docked-width)
+    )
+  );
+
+  /*
+    Space kept on each side of the content: a panel pushes the content (and
+    the top/menu chrome, which share these margins and so stay aligned) only
+    once it outgrows the gutter.
+  */
+  --jp-private-content-margin-left: calc(
+    var(--jp-private-left-panel-docked-width) +
+      var(--jp-private-content-gutter-left)
+  );
+  --jp-private-content-margin-right: calc(
+    var(--jp-private-right-panel-docked-width) +
+      var(--jp-private-content-gutter-right)
+  );
+}
+
+/*
+  Reserve the rendered width of an open panel (see sidepanel.css).
+*/
+#main.jp-mod-left-panel-open {
+  --jp-private-left-panel-docked-width: clamp(
+    var(--jp-private-side-panel-min-width),
+    var(--jp-private-left-panel-width),
+    var(--jp-private-side-panel-max-width)
+  );
+}
+
+#main.jp-mod-right-panel-open {
+  --jp-private-right-panel-docked-width: clamp(
+    var(--jp-private-side-panel-min-width),
+    var(--jp-private-right-panel-width),
+    var(--jp-private-side-panel-max-width)
+  );
+}
+
+/*
+  Two open panels share the room left by the content.
+*/
+#main.jp-mod-left-panel-open.jp-mod-right-panel-open {
+  --jp-private-side-panel-max-width: max(
+    var(--jp-private-side-panel-min-width),
+    calc((100vw - var(--jp-private-content-min-width)) / 2)
+  );
+}
+
+/*
+  The panels overlay the content instead of pushing it when there is no room
+  to dock them: any panel on small screens, and two panels in windows up to
+  880px (2 * 180px + 520px of content), where they share the window.
+*/
+@media only screen and (max-width: 760px) {
+  #main {
+    --jp-private-side-panel-max-width: calc(100vw - 48px);
+    --jp-private-side-panel-shadow: var(--jp-elevation-z8);
+  }
+
+  #main.jp-mod-left-panel-open,
+  #main.jp-mod-right-panel-open {
+    --jp-private-left-panel-docked-width: 0px;
+    --jp-private-right-panel-docked-width: 0px;
+  }
+}
+
+@media only screen and (max-width: 880px) {
+  #main.jp-mod-left-panel-open.jp-mod-right-panel-open {
+    --jp-private-side-panel-max-width: 50vw;
+    --jp-private-side-panel-shadow: var(--jp-elevation-z8);
+    --jp-private-left-panel-docked-width: 0px;
+    --jp-private-right-panel-docked-width: 0px;
+  }
+}
+
 #top-panel-wrapper {
   min-height: calc(1.5 * var(--jp-private-topbar-height));
   border-bottom: var(--jp-border-width) solid var(--jp-border-color0);
@@ -40,9 +182,9 @@ body.jp-ThemedContainer {
   min-height: calc(1.5 * var(--jp-private-topbar-height));
   padding-left: 5px;
   padding-right: 5px;
-  margin-left: auto;
-  margin-right: auto;
-  max-width: 1200px;
+  margin-left: var(--jp-private-content-margin-left);
+  margin-right: var(--jp-private-content-margin-right);
+  max-width: var(--jp-notebook-max-width);
 }
 
 #menu-panel-wrapper {
@@ -58,15 +200,27 @@ body.jp-ThemedContainer {
   background: var(--jp-layout-color1);
   padding-left: 5px;
   padding-right: 5px;
-  margin-left: auto;
-  margin-right: auto;
+  margin-left: var(--jp-private-content-margin-left);
+  margin-right: var(--jp-private-content-margin-right);
   max-width: var(--jp-notebook-max-width);
 }
 
+#jp-main-compartment {
+  display: flex;
+  flex-direction: column;
+}
+
 #main-panel {
-  margin-left: auto;
-  margin-right: auto;
+  flex: 1 1 auto;
+  min-height: 0;
   max-width: var(--jp-notebook-max-width);
+  margin-left: var(--jp-private-content-margin-left);
+  margin-right: var(--jp-private-content-margin-right);
+
+  /*
+    Stacking context, so the side panels stay above the content.
+  */
+  z-index: 0;
 }
 
 #spacer-widget-top {
@@ -89,9 +243,14 @@ body[data-notebook='edit'] #spacer-widget-bottom {
   box-shadow: var(--jp-elevation-z4);
 }
 
+/*
+  The main panel fills the space between the docked panels. The notebook
+  centers its content itself (see the notebook-extension styles), so its
+  scrollbar stays at the edge of that space.
+*/
 body[data-notebook='notebooks'] #main-panel {
-  margin-left: unset;
-  margin-right: unset;
+  margin-left: var(--jp-private-left-panel-docked-width);
+  margin-right: var(--jp-private-right-panel-docked-width);
   max-width: unset;
 }
 

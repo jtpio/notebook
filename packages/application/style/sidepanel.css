@@ -11,38 +11,161 @@
 
 :root {
   --jp-private-sidebar-tab-width: 32px;
+  --jp-private-side-panel-resize-handle-size: 8px;
+  --jp-private-side-panel-collapse-button-size: 24px;
 }
 
 /*-----------------------------------------------------------------------------
-| SideBar
+| Side panels
+|
+| Each panel is absolutely positioned against its window edge, below the
+| full-width chrome, in the space beside the centered content. The content
+| margins derive from the same width variables (see base.css), so the content
+| only moves when a panel outgrows the gutter.
 |----------------------------------------------------------------------------*/
-
-/* Stack panels */
 
 #jp-right-stack,
 #jp-left-stack {
+  /*
+    Align JupyterLab's sidebar minimum (250px) with ours so inherited rules
+    do not force the panel contents wider than the panel.
+  */
+  --jp-sidebar-min-width: var(--jp-private-side-panel-min-width);
+
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  min-width: var(--jp-sidebar-min-width);
+  min-width: var(--jp-private-side-panel-min-width);
+  max-width: var(--jp-private-side-panel-max-width);
+  background: var(--jp-layout-color1);
+  box-shadow: var(--jp-private-side-panel-shadow);
 }
 
-#jp-left-stack .jp-SidePanel-collapse,
-#jp-right-stack .jp-SidePanel-collapse {
-  display: flex;
-  flex: 0 0 auto;
-  min-height: 0;
-  padding: 0;
+#jp-left-stack {
+  left: 0;
+  width: var(--jp-private-left-panel-width);
+  border-right: var(--jp-border-width) solid var(--jp-border-color1);
 }
 
-#jp-left-stack .jp-SidePanel-collapse {
-  justify-content: right;
-}
-
-#jp-right-stack .jp-SidePanel-collapse {
-  justify-content: left;
+#jp-right-stack {
+  right: 0;
+  width: var(--jp-private-right-panel-width);
+  border-left: var(--jp-border-width) solid var(--jp-border-color1);
 }
 
 #jp-left-stack .lm-StackedPanel,
 #jp-right-stack .lm-StackedPanel {
   flex: 1 1 auto;
+
+  /*
+    Stacking context, so no widget can cover the resize handle.
+  */
+  z-index: 0;
+}
+
+/*-----------------------------------------------------------------------------
+| Collapse (close) button
+|
+| Pinned into the top inner corner of the panel, on its own row so it never
+| covers a widget's own header.
+|----------------------------------------------------------------------------*/
+
+#jp-left-stack .jp-SidePanel-collapse,
+#jp-right-stack .jp-SidePanel-collapse {
+  flex: 0 0 auto;
+
+  /*
+    The min sizes override both the larger .jp-Button defaults and the
+    sidebar minimum JupyterLab sets on the stacks' direct children.
+  */
+  min-width: var(--jp-private-side-panel-collapse-button-size);
+  min-height: var(--jp-private-side-panel-collapse-button-size);
+  padding: 0;
+}
+
+#jp-left-stack .jp-SidePanel-collapse {
+  align-self: flex-end;
+}
+
+#jp-right-stack .jp-SidePanel-collapse {
+  align-self: flex-start;
+}
+
+#jp-left-stack .jp-SidePanel-collapse:hover,
+#jp-right-stack .jp-SidePanel-collapse:hover {
+  background: var(--jp-layout-color2);
+}
+
+/*-----------------------------------------------------------------------------
+| Resize handle
+|
+| A thin, mostly transparent strip overlaying the inner edge of the panel,
+| centered on the border and half overhanging the content. A 2px guide
+| becomes visible on hover, focus and while dragging.
+|----------------------------------------------------------------------------*/
+
+#jp-left-stack .jp-SidePanel-resizeHandle,
+#jp-right-stack .jp-SidePanel-resizeHandle {
+  position: absolute;
+
+  /*
+    Below the collapse button, which sits flush against the same edge and
+    would otherwise be covered.
+  */
+  top: var(--jp-private-side-panel-collapse-button-size);
+  bottom: 0;
+  width: var(--jp-private-side-panel-resize-handle-size);
+
+  /*
+    Override the size and background JupyterLab gives the stacks' direct
+    children.
+  */
+  min-width: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+#jp-left-stack .jp-SidePanel-resizeHandle {
+  right: calc(var(--jp-private-side-panel-resize-handle-size) / -2);
+}
+
+#jp-right-stack .jp-SidePanel-resizeHandle {
+  left: calc(var(--jp-private-side-panel-resize-handle-size) / -2);
+}
+
+.jp-SidePanel-resizeHandle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--jp-brand-color1);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+#jp-left-stack .jp-SidePanel-resizeHandle::after {
+  left: calc(var(--jp-private-side-panel-resize-handle-size) / 2 - 1px);
+}
+
+#jp-right-stack .jp-SidePanel-resizeHandle::after {
+  right: calc(var(--jp-private-side-panel-resize-handle-size) / 2 - 1px);
+}
+
+.jp-SidePanel-resizeHandle:hover::after,
+.jp-SidePanel-resizeHandle:focus-visible::after,
+.jp-SidePanel-resizeHandle.jp-mod-active::after {
+  opacity: 1;
+}
+
+/*
+  The visible guide doubles as the focus indicator. The transparent outline
+  replaces it in forced-colors mode, which drops backgrounds.
+*/
+.jp-SidePanel-resizeHandle:focus-visible {
+  outline: var(--jp-focus-outline-width) solid transparent;
 }

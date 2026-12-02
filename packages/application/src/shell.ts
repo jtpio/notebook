@@ -121,9 +121,19 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
     rightHandler.panel.id = 'jp-right-stack';
     rightHandler.panel.node.setAttribute('role', 'complementary');
 
-    // Hide the side panels by default.
-    leftHandler.hide();
-    rightHandler.hide();
+    leftHandler.updated.connect(this._onSidePanelUpdated, this);
+    rightHandler.updated.connect(this._onSidePanelUpdated, this);
+
+    // The side panels are absolutely positioned over the compartment edges;
+    // keeping the spacers inside it lets the panels span the full height below
+    // the menu bar while the spacers pad only the content column.
+    const mainCompartment = (this._mainCompartment = new Panel());
+    mainCompartment.id = 'jp-main-compartment';
+    mainCompartment.addWidget(leftHandler.panel);
+    mainCompartment.addWidget(this._spacer_top);
+    mainCompartment.addWidget(this._main);
+    mainCompartment.addWidget(this._spacer_bottom);
+    mainCompartment.addWidget(rightHandler.panel);
 
     const middleLayout = new BoxLayout({
       spacing: 0,
@@ -131,14 +141,12 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
     });
     BoxLayout.setStretch(this._topWrapper, 0);
     BoxLayout.setStretch(this._menuWrapper, 0);
-    BoxLayout.setStretch(this._main, 1);
+    BoxLayout.setStretch(mainCompartment, 1);
 
     const middlePanel = new Panel({ layout: middleLayout });
     middlePanel.addWidget(this._topWrapper);
     middlePanel.addWidget(this._menuWrapper);
-    middlePanel.addWidget(this._spacer_top);
-    middlePanel.addWidget(this._main);
-    middlePanel.addWidget(this._spacer_bottom);
+    middlePanel.addWidget(mainCompartment);
     middlePanel.layout = middleLayout;
 
     const vsplitPanel = new SplitPanel();
@@ -155,26 +163,7 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
     this._downPanel.id = 'jp-down-stack';
     SplitPanel.setStretch(downPanel, 0);
 
-    // TODO: Consider storing this as an attribute this._hsplitPanel if saving/restoring layout needed
-    const hsplitPanel = new SplitPanel();
-    hsplitPanel.id = 'main-split-panel';
-    hsplitPanel.spacing = 1;
-    BoxLayout.setStretch(hsplitPanel, 1);
-
-    SplitPanel.setStretch(leftHandler.panel, 0);
-    SplitPanel.setStretch(rightHandler.panel, 0);
-    SplitPanel.setStretch(middlePanel, 1);
-
-    hsplitPanel.addWidget(leftHandler.panel);
-    hsplitPanel.addWidget(middlePanel);
-    hsplitPanel.addWidget(rightHandler.panel);
-
-    // Use relative sizing to set the width of the side panels.
-    // This will still respect the min-size of children widget in the stacked
-    // panel.
-    hsplitPanel.setRelativeSizes([1, 2.5, 1]);
-
-    vsplitPanel.addWidget(hsplitPanel);
+    vsplitPanel.addWidget(middlePanel);
     vsplitPanel.addWidget(downPanel);
 
     rootLayout.spacing = 0;
@@ -278,14 +267,16 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
     if (value !== this._translator) {
       this._translator = value;
       const trans = value.load('notebook');
-      this._leftHandler.closeButton.title = trans.__(
-        'Collapse %1 side panel',
-        this._leftHandler.area
-      );
-      this._rightHandler.closeButton.title = trans.__(
-        'Collapse %1 side panel',
-        this._rightHandler.area
-      );
+      for (const handler of [this._leftHandler, this._rightHandler]) {
+        handler.closeButton.title = trans.__(
+          'Collapse %1 side panel',
+          handler.area
+        );
+        handler.resizeHandle.setAttribute(
+          'aria-label',
+          trans.__('Resize %1 side panel', handler.area)
+        );
+      }
     }
   }
 
@@ -508,7 +499,7 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
    * Expand the left panel to show the sidebar with its widget.
    */
   expandLeft(id?: string): void {
-    this._leftHandler.panel.show();
+    this._leftHandler.show();
     this._leftHandler.expand(id); // Show the current widget, if any
   }
 
@@ -517,14 +508,14 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
    */
   collapseLeft(): void {
     this._leftHandler.collapse();
-    this._leftHandler.panel.hide();
+    this._leftHandler.hide();
   }
 
   /**
    * Expand the right panel to show the sidebar with its widget.
    */
   expandRight(id?: string): void {
-    this._rightHandler.panel.show();
+    this._rightHandler.show();
     this._rightHandler.expand(id); // Show the current widget, if any
   }
 
@@ -533,7 +524,7 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
    */
   collapseRight(): void {
     this._rightHandler.collapse();
-    this._rightHandler.panel.hide();
+    this._rightHandler.hide();
   }
 
   /**
@@ -578,6 +569,25 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
     this._downPanel.hide();
   }
 
+  /**
+   * Mirror the visibility and the width of a side panel onto the shell root,
+   * from which the stylesheet derives the whole layout: the panel size and
+   * the space left for the content.
+   */
+  private _onSidePanelUpdated(handler: SidePanelHandler): void {
+    const { area, width } = handler;
+    this.toggleClass(`jp-mod-${area}-panel-open`, !handler.panel.isHidden);
+    const property = `--jp-private-${area}-panel-width`;
+    if (width === null) {
+      this.node.style.removeProperty(property);
+    } else {
+      this.node.style.setProperty(property, `${width}px`);
+    }
+    // Only the stylesheet moves the panels and the content, so Lumino sends
+    // them no resize message on its own.
+    this._mainCompartment.update();
+  }
+
   private _topWrapper: Panel;
   private _topHandler: PanelHandler;
   private _menuWrapper: Panel;
@@ -588,6 +598,7 @@ export class NotebookShell extends Widget implements JupyterFrontEnd.IShell {
   private _spacer_bottom: Widget;
   private _skipLinkWidgetHandler: Private.SkipLinkWidgetHandler;
   private _main: Panel;
+  private _mainCompartment: Panel;
   private _vsplitPanel: SplitPanel;
   private _downPanel: TabPanel;
   private _lastDownAreaSize: number = DEFAULT_DOWN_AREA_SIZE;

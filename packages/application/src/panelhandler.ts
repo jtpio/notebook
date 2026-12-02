@@ -81,6 +81,7 @@ export class SidePanelHandler extends PanelHandler {
     this._widgetPanel.widgetRemoved.connect(this._onWidgetRemoved, this);
 
     this._closeButton = document.createElement('button');
+    this._closeButton.type = 'button';
     closeIcon.element({
       container: this._closeButton,
       height: '16px',
@@ -94,9 +95,36 @@ export class SidePanelHandler extends PanelHandler {
     this._closeButton.className = 'jp-Button jp-SidePanel-collapse';
     this._closeButton.title = trans.__('Collapse side panel');
 
-    const icon = new Widget({ node: this._closeButton });
-    this._panel.addWidget(icon);
+    this._panel.addWidget(new Widget({ node: this._closeButton }));
     this._panel.addWidget(this._widgetPanel);
+
+    this._resizeHandle = document.createElement('div');
+    this._resizeHandle.className = 'jp-SidePanel-resizeHandle';
+    this._resizeHandle.setAttribute('role', 'separator');
+    this._resizeHandle.setAttribute('aria-orientation', 'vertical');
+    this._resizeHandle.setAttribute(
+      'aria-label',
+      trans.__('Resize %1 side panel', area)
+    );
+    this._resizeHandle.tabIndex = 0;
+    this._resizeHandle.addEventListener(
+      'pointerdown',
+      this._onResizePointerDown
+    );
+    this._resizeHandle.addEventListener(
+      'pointermove',
+      this._onResizePointerMove
+    );
+    this._resizeHandle.addEventListener(
+      'lostpointercapture',
+      this._onResizeEnd
+    );
+    this._resizeHandle.addEventListener('dblclick', () => {
+      this.width = null;
+    });
+    this._resizeHandle.addEventListener('keydown', this._onResizeHandleKeyDown);
+    this._resizeHandle.addEventListener('focus', this._updateResizeHandleAria);
+    this._panel.addWidget(new Widget({ node: this._resizeHandle }));
   }
 
   /**
@@ -153,10 +181,46 @@ export class SidePanelHandler extends PanelHandler {
   }
 
   /**
+   * Signal fired when the side panel visibility or width changes.
+   */
+  get updated(): ISignal<SidePanelHandler, void> {
+    return this._updated;
+  }
+
+  /**
+   * The desired width of the side panel in pixels, or `null` for the default
+   * width. It is kept within the limits set by the stylesheet.
+   */
+  get width(): number | null {
+    return this._width;
+  }
+  set width(value: number | null) {
+    if (value !== null) {
+      const { min, max } = this._widthLimits();
+      value = Math.round(Math.max(min, Math.min(value, max)));
+    }
+    if (value === this._width) {
+      return;
+    }
+    this._width = value;
+    this._updated.emit();
+    if (!this._pressData) {
+      this._updateResizeHandleAria();
+    }
+  }
+
+  /**
    * Get the close button element.
    */
   get closeButton(): HTMLButtonElement {
     return this._closeButton;
+  }
+
+  /**
+   * Get the resize handle element.
+   */
+  get resizeHandle(): HTMLElement {
+    return this._resizeHandle;
   }
 
   /**
@@ -242,6 +306,7 @@ export class SidePanelHandler extends PanelHandler {
   show(): void {
     this._isHiddenByUser = false;
     this._refreshVisibility();
+    this._updateResizeHandleAria();
   }
 
   /**
@@ -270,7 +335,100 @@ export class SidePanelHandler extends PanelHandler {
    */
   private _refreshVisibility(): void {
     this._panel.setHidden(this._isHiddenByUser);
+    this._updated.emit();
   }
+
+  /**
+   * Start a resize drag, capturing subsequent pointer events on the handle.
+   */
+  private _onResizePointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    this._resizeHandle.setPointerCapture(event.pointerId);
+    this._pressData = {
+      clientX: event.clientX,
+      width: this._panel.node.getBoundingClientRect().width,
+    };
+    this._resizeHandle.classList.add('jp-mod-active');
+  };
+
+  /**
+   * Resize the panel while dragging.
+   */
+  private _onResizePointerMove = (event: PointerEvent): void => {
+    if (!this._pressData) {
+      return;
+    }
+    event.preventDefault();
+    const delta = event.clientX - this._pressData.clientX;
+    this.width =
+      this._pressData.width + (this._area === 'left' ? delta : -delta);
+  };
+
+  /**
+   * End the resize drag, however the pointer capture was released.
+   */
+  private _onResizeEnd = (): void => {
+    this._pressData = null;
+    this._resizeHandle.classList.remove('jp-mod-active');
+    this._updateResizeHandleAria();
+  };
+
+  /**
+   * Resize the panel with the keyboard when the resize handle is focused.
+   */
+  private _onResizeHandleKeyDown = (event: KeyboardEvent): void => {
+    const step = event.shiftKey ? 32 : 8;
+    // Step from the rendered width, which differs from the desired one for
+    // the default width or when the window is too small for it.
+    const rendered = this._panel.node.getBoundingClientRect().width;
+    let width: number;
+    switch (event.key) {
+      case 'ArrowLeft':
+        width = rendered + (this._area === 'left' ? -step : step);
+        break;
+      case 'ArrowRight':
+        width = rendered + (this._area === 'left' ? step : -step);
+        break;
+      case 'Home':
+        width = 0;
+        break;
+      case 'End':
+        width = window.innerWidth;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    this.width = width;
+  };
+
+  /**
+   * The width limits the stylesheet sets on the panel, in pixels.
+   */
+  private _widthLimits(): { min: number; max: number } {
+    const { minWidth, maxWidth } = getComputedStyle(this._panel.node);
+    return {
+      min: parseFloat(minWidth) || 0,
+      max: parseFloat(maxWidth) || Infinity,
+    };
+  }
+
+  /**
+   * Reflect the width range and the rendered width on the separator for
+   * assistive technologies.
+   */
+  private _updateResizeHandleAria = (): void => {
+    const { min, max } = this._widthLimits();
+    const { width } = this._panel.node.getBoundingClientRect();
+    this._resizeHandle.setAttribute('aria-valuemin', `${Math.round(min)}`);
+    this._resizeHandle.setAttribute('aria-valuemax', `${Math.round(max)}`);
+    this._resizeHandle.setAttribute('aria-valuenow', `${Math.round(width)}`);
+  };
 
   /*
    * Handle the `widgetRemoved` signal from the panel.
@@ -278,6 +436,10 @@ export class SidePanelHandler extends PanelHandler {
   private _onWidgetRemoved(sender: StackedPanel, widget: Widget): void {
     if (widget === this._lastCurrentWidget) {
       this._lastCurrentWidget = null;
+    }
+    if (widget === this._currentWidget) {
+      this._currentWidget = null;
+      this._isHiddenByUser = true;
     }
     ArrayExt.removeAt(this._items, this._findWidgetIndex(widget));
 
@@ -287,14 +449,18 @@ export class SidePanelHandler extends PanelHandler {
   }
 
   private _area: SidePanel.Area;
-  private _isHiddenByUser = false;
+  private _isHiddenByUser = true;
   private _widgetPanel: StackedPanel;
   private _currentWidget: Widget | null;
   private _lastCurrentWidget: Widget | null;
   private _closeButton: HTMLButtonElement;
+  private _resizeHandle: HTMLDivElement;
+  private _pressData: Private.IPressData | null = null;
+  private _width: number | null = null;
   private _widgetAdded: Signal<SidePanelHandler, Widget> = new Signal(this);
   private _widgetRemoved: Signal<SidePanelHandler, Widget> = new Signal(this);
   private _translator: ITranslator = nullTranslator;
+  private _updated: Signal<SidePanelHandler, void> = new Signal(this);
 }
 
 /**
@@ -433,6 +599,22 @@ namespace Private {
      */
     rank: number;
   }
+
+  /**
+   * The data of a resize drag of a side panel.
+   */
+  export interface IPressData {
+    /**
+     * The client X position of the press.
+     */
+    clientX: number;
+
+    /**
+     * The width of the panel at the press.
+     */
+    width: number;
+  }
+
   /**
    * A less-than comparison function for side bar rank items.
    */
